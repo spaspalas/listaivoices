@@ -94,7 +94,14 @@ public class MainActivity extends Activity {
         root.addView(stop);
         stop.setOnClickListener(v -> stopService(new Intent(this, VoiceForegroundService.class)));
 
-        root.addView(text("\nОсновное распознавание кодового слова будет выполняться локально. Голосовой движок ещё находится в разработке.", 14, 0xFFB8C3D1));
+        root.addView(text("\nГолосовое управление работает через локальное распознавание речи Android (если установлен офлайн-пакет русского языка). Скажи кодовое слово, затем команду.", 14, 0xFFB8C3D1));
+
+        Button accessibility = new Button(this);
+        accessibility.setText("Включить управление экраном");
+        root.addView(accessibility);
+        accessibility.setOnClickListener(v -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+
+        root.addView(text("Команды: «назад», «домой», «вверх», «вниз», «влево», «вправо», «открой YouTube» и другие названия приложений.", 14, 0xFFB8C3D1));
         setContentView(root);
     }
 
@@ -112,7 +119,7 @@ public class MainActivity extends Activity {
         }
         Intent service = new Intent(this, VoiceForegroundService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
-        Toast.makeText(this, "Служба запущена. Распознавание будет подключено следующим этапом.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Запускаю локальное распознавание. Нужен установленный офлайн-пакет русского языка.", Toast.LENGTH_LONG).show();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
