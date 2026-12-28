@@ -7,7 +7,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -21,87 +20,105 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("listai_settings", MODE_PRIVATE);
+        String configured = prefs.getString("wake_word", "").trim();
+        if (configured.isEmpty()) {
+            showMandatoryWakeWordSetup();
+        } else {
+            showMainScreen(configured);
+        }
+    }
+
+    private LinearLayout createRoot() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(40, 48, 40, 40);
         root.setBackgroundColor(0xFF10151D);
+        return root;
+    }
 
-        TextView title = new TextView(this);
-        title.setText("Листай голосом");
-        title.setTextSize(28);
-        title.setTextColor(0xFFFFFFFF);
-        root.addView(title);
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        return view;
+    }
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Голосовое управление телефоном");
-        subtitle.setTextColor(0xFFB8C3D1);
-        subtitle.setTextSize(16);
-        root.addView(subtitle);
-
-        TextView label = new TextView(this);
-        label.setText("Кодовое слово");
-        label.setTextColor(0xFFFFFFFF);
-        label.setPadding(0, 48, 0, 8);
-        root.addView(label);
+    private void showMandatoryWakeWordSetup() {
+        LinearLayout root = createRoot();
+        root.addView(text("Листай голосом", 28, 0xFFFFFFFF));
+        root.addView(text("Сначала придумай кодовое слово. Без него Listai Voice не активирует голосовую службу и не начинает прослушивание.", 16, 0xFFB8C3D1));
 
         wakeWord = new EditText(this);
         wakeWord.setSingleLine(true);
         wakeWord.setTextColor(0xFFFFFFFF);
         wakeWord.setHintTextColor(0xFF8995A4);
-        wakeWord.setHint("Например: Листай");
-        wakeWord.setText(prefs.getString("wake_word", ""));
+        wakeWord.setHint("Твоё кодовое слово");
         root.addView(wakeWord);
 
         Button save = new Button(this);
-        save.setText("Сохранить кодовое слово");
+        save.setText("Сохранить и продолжить");
         root.addView(save);
         save.setOnClickListener(v -> {
             String value = wakeWord.getText().toString().trim();
             if (value.isEmpty()) {
-                Toast.makeText(this, "Введи кодовое слово", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Кодовое слово обязательно", Toast.LENGTH_SHORT).show();
                 return;
             }
             prefs.edit().putString("wake_word", value).apply();
-            Toast.makeText(this, "Сохранено на телефоне", Toast.LENGTH_SHORT).show();
+            showMainScreen(value);
+        });
+        setContentView(root);
+    }
+
+    private void showMainScreen(String configuredWakeWord) {
+        LinearLayout root = createRoot();
+        root.addView(text("Листай голосом", 28, 0xFFFFFFFF));
+        root.addView(text("Кодовое слово: " + configuredWakeWord, 16, 0xFFB8C3D1));
+
+        Button change = new Button(this);
+        change.setText("Изменить кодовое слово");
+        root.addView(change);
+        change.setOnClickListener(v -> {
+            prefs.edit().remove("wake_word").apply();
+            showMandatoryWakeWordSetup();
         });
 
         Button start = new Button(this);
         start.setText("Запустить фоновую службу");
         root.addView(start);
-        start.setOnClickListener(v -> {
-            if (wakeWord.getText().toString().trim().isEmpty()) {
-                Toast.makeText(this, "Сначала задай кодовое слово", Toast.LENGTH_LONG).show();
-                return;
-            }
-            prefs.edit().putString("wake_word", wakeWord.getText().toString().trim()).apply();
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 10);
-                return;
-            }
-            Intent service = new Intent(this, VoiceForegroundService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
-            Toast.makeText(this, "Служба запущена. Голосовой движок ещё не подключён.", Toast.LENGTH_LONG).show();
-        });
+        start.setOnClickListener(v -> startVoiceService());
 
         Button stop = new Button(this);
         stop.setText("Остановить");
         root.addView(stop);
         stop.setOnClickListener(v -> stopService(new Intent(this, VoiceForegroundService.class)));
 
-        TextView note = new TextView(this);
-        note.setText("\nСледующий этап: локальное распознавание кодового слова и выполнение команд. Для жестов включи службу специальных возможностей в настройках Android.");
-        note.setTextColor(0xFFB8C3D1);
-        note.setTextSize(14);
-        root.addView(note);
-
+        root.addView(text("\nОсновное распознавание кодового слова будет выполняться локально. Голосовой движок ещё находится в разработке.", 14, 0xFFB8C3D1));
         setContentView(root);
+    }
+
+    private void startVoiceService() {
+        String configured = prefs.getString("wake_word", "").trim();
+        if (configured.isEmpty()) {
+            stopService(new Intent(this, VoiceForegroundService.class));
+            showMandatoryWakeWordSetup();
+            Toast.makeText(this, "Сначала задай кодовое слово", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 10);
+            return;
+        }
+        Intent service = new Intent(this, VoiceForegroundService.class);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
+        Toast.makeText(this, "Служба запущена. Распознавание будет подключено следующим этапом.", Toast.LENGTH_LONG).show();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == 10 && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            Intent service = new Intent(this, VoiceForegroundService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
+            startVoiceService();
         }
     }
 }
